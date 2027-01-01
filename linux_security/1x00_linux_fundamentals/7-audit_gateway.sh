@@ -10,6 +10,7 @@ fi
 
 AUDIT_CMD="/usr/local/bin/audit-read-secret"
 SUDOERS_FILE="/etc/sudoers.d/audit-read-secret"
+TMP_SUDOERS="$(mktemp)"
 
 # Create the root-owned wrapper script that rejects any arguments
 cat << 'EOF' | sudo tee "$AUDIT_CMD" > /dev/null
@@ -24,8 +25,14 @@ EOF
 sudo chown root:root "$AUDIT_CMD" || true
 sudo chmod 755 "$AUDIT_CMD"
 
-# Create a clean, minimal sudoers rule for the single wrapper command
-printf '%s ALL=(root) NOPASSWD: %s\n' "$USER_NAME" "$AUDIT_CMD" | sudo tee "$SUDOERS_FILE" > /dev/null
+# Write and validate the sudoers rule in a temp file first
+printf '%s ALL=(root) NOPASSWD: %s\n' "$USER_NAME" "$AUDIT_CMD" > "$TMP_SUDOERS"
+if ! sudo visudo -cf "$TMP_SUDOERS"; then
+    rm -f "$TMP_SUDOERS"
+    exit 1
+fi
+
+# Install the validated sudoers file
+sudo install -m 440 "$TMP_SUDOERS" "$SUDOERS_FILE"
 sudo chown root:root "$SUDOERS_FILE" || true
-sudo chmod 440 "$SUDOERS_FILE"
-sudo visudo -cf "$SUDOERS_FILE"
+rm -f "$TMP_SUDOERS"
